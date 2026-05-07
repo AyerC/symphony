@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 健身训练计划助手</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #2563eb;
+      --primary-soft: #dbeafe;
+      --border: #e5e7eb;
+      --card: #f9fafb;
+      --success: #059669;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.6;
+    }
+    .container { max-width: 1100px; margin: 0 auto; padding: 20px; }
+    .hero { text-align: center; padding: 24px 0 12px; }
+    .hero h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.3rem); }
+    .hero p { color: var(--muted); margin: 8px auto 0; max-width: 720px; }
+    .panel {
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: #fff;
+      padding: 16px;
+      box-shadow: 0 8px 20px rgba(0,0,0,.04);
+    }
+    textarea {
+      width: 100%;
+      min-height: 110px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      resize: vertical;
+      font-size: 15px;
+    }
+    .controls { display: grid; gap: 10px; margin-top: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    input, select {
+      width: 100%; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 14px;
+    }
+    button {
+      border: none; border-radius: 12px; padding: 12px 16px; background: var(--primary);
+      color: #fff; font-weight: 700; cursor: pointer; width: 100%;
+    }
+    button:hover { opacity: .95; }
+    .tags { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 0; }
+    .tag { background: var(--primary-soft); color: #1d4ed8; border-radius: 999px; padding: 5px 10px; font-size: 12px; }
+    .result { margin-top: 20px; display: grid; gap: 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+    .card h3 { margin-top: 0; font-size: 1.05rem; }
+    .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+    .day { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+    .day h4 { margin: 0 0 6px; }
+    .badge { color: var(--success); font-weight: 700; font-size: 12px; }
+    .illustration {
+      display:flex; align-items:center; justify-content:center; min-height: 160px;
+      border: 1px dashed var(--border); border-radius: 12px; background:#fff;
+    }
+    .hint { color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <section class="hero">
+      <h1>🏋️ 智能健身计划工作台</h1>
+      <p>输入你的目标（例如：三分化、只练胸肩背手臂腹肌），系统将生成可执行的训练 + 饮食安排，支持手机端查看。</p>
+    </section>
+
+    <section class="panel" style="margin-top:14px;">
+      <p class="hint" style="margin:0;">在线预览建议：将该文件部署到 Vercel（静态站点）或本地运行 <code>python3 -m http.server 8080</code> 后访问 <code>http://localhost:8080/src/main/webapp/fitness-coach.html</code>。</p>
+    </section>
+
+    <section class="panel">
+      <label for="goal"><strong>你的想法 / 训练需求</strong></label>
+      <textarea id="goal" placeholder="例如：我想做三分化训练，我只想练胸肩背手臂腹肌，每周训练 5 天，目标增肌。"></textarea>
+
+      <div class="controls">
+        <div><label>性别</label><select id="gender"><option>男</option><option>女</option></select></div>
+        <div><label>体重(kg)</label><input id="weight" type="number" value="68" min="30" max="180" /></div>
+        <div><label>训练经验</label><select id="level"><option>新手</option><option>进阶</option><option>高级</option></select></div>
+        <div><label>每周训练天数</label><select id="days"><option>3</option><option>4</option><option selected>5</option><option>6</option></select></div>
+      </div>
+
+      <div style="margin-top:12px;"><button id="generate">生成训练与饮食方案</button></div>
+      <div class="tags">
+        <span class="tag">白色极简风格</span>
+        <span class="tag">移动端优先</span>
+        <span class="tag">高交互可调整</span>
+      </div>
+      <p class="hint">提示：可反复修改输入，实时更新方案。</p>
+    </section>
+
+    <section id="result" class="result" aria-live="polite"></section>
+  </main>
+
+  <script>
+    const result = document.getElementById('result');
+
+    function templatePlan({ goal, gender, weight, level, days }) {
+      const warmup = ['快走或划船机 8-10 分钟', '动态拉伸 5 分钟', '空杠激活目标肌群 2 组'];
+      const split = [
+        {
+          title: 'Day 1 胸 + 三头',
+          detail: ['平板卧推 4组 × 6-10次（组间休息 2 分钟）', '上斜哑铃卧推 4组 × 8-12次（休息 90 秒）', '绳索夹胸 3组 × 12-15次（休息 60 秒）', '绳索下压 3组 × 10-12次']
+        },
+        {
+          title: 'Day 2 背 + 二头',
+          detail: ['高位下拉 4组 × 8-12次', '坐姿划船 4组 × 8-12次', '单臂哑铃划船 3组 × 10次/侧', '哑铃弯举 3组 × 10-12次']
+        },
+        {
+          title: 'Day 3 肩 + 腹',
+          detail: ['杠铃推举 4组 × 6-10次', '侧平举 4组 × 12-15次', '面拉 3组 × 12-15次', '卷腹 + 平板支撑 各3组']
+        }
+      ];
+
+      const nutrition = [
+        `每日蛋白建议：约 ${Math.round(weight * 1.8)}g（鸡胸、鱼、牛肉、鸡蛋、豆制品）`,
+        `碳水建议：训练日前后优先米饭/燕麦/土豆，日总量约 ${Math.round(weight * 3)}-${Math.round(weight * 4)}g`,
+        `脂肪建议：每日 ${Math.round(weight * 0.8)}g 左右（坚果、牛油果、橄榄油）`,
+        '饮水：2.5L+，训练前后各补水 300-500ml'
+      ];
+
+      const rest = [
+        '每周至少 1-2 天主动恢复（散步、拉伸、筋膜放松）',
+        '每天睡眠 7-9 小时',
+        '同一肌群间隔 48 小时再进行高强度训练'
+      ];
+
+      return { warmup, split: split.slice(0, Math.min(3, Number(days))), nutrition, rest, goal, gender, level };
+    }
+
+    function render() {
+      const data = templatePlan({
+        goal: document.getElementById('goal').value.trim() || '三分化增肌（胸肩背手臂腹肌）',
+        gender: document.getElementById('gender').value,
+        weight: Number(document.getElementById('weight').value || 65),
+        level: document.getElementById('level').value,
+        days: Number(document.getElementById('days').value)
+      });
+
+      result.innerHTML = `
+        <article class="card">
+          <h3>🎯 目标解读</h3>
+          <p><strong>你的输入：</strong>${data.goal}</p>
+          <p><strong>建议模式：</strong>${data.level} · ${data.gender} · 优先增肌塑形，训练强度按 RPE 7-8 控制。</p>
+        </article>
+
+        <article class="card">
+          <h3>🧊 训练前准备</h3>
+          <ul>${data.warmup.map(i => `<li>${i}</li>`).join('')}</ul>
+        </article>
+
+        <article class="card">
+          <h3>📅 本周训练步骤（分化）</h3>
+          <div class="grid">
+            ${data.split.map(day => `
+              <section class="day">
+                <h4>${day.title}</h4>
+                <span class="badge">每次训练约 55-75 分钟</span>
+                <ul>${day.detail.map(d => `<li>${d}</li>`).join('')}</ul>
+              </section>
+            `).join('')}
+          </div>
+        </article>
+
+        <article class="grid">
+          <section class="card">
+            <h3>🥗 饮食安排</h3>
+            <ul>${data.nutrition.map(i => `<li>${i}</li>`).join('')}</ul>
+          </section>
+          <section class="card">
+            <h3>🛌 休息与恢复</h3>
+            <ul>${data.rest.map(i => `<li>${i}</li>`).join('')}</ul>
+          </section>
+        </article>
+
+        <article class="card">
+          <h3>🖼️ 训练示意图</h3>
+          <div class="illustration">
+            <svg width="220" height="140" viewBox="0 0 220 140" role="img" aria-label="力量训练示意图">
+              <rect x="10" y="95" width="200" height="8" rx="4" fill="#e5e7eb"/>
+              <circle cx="80" cy="55" r="14" fill="#93c5fd"/>
+              <rect x="70" y="70" width="20" height="35" rx="8" fill="#60a5fa"/>
+              <line x1="80" y1="78" x2="45" y2="95" stroke="#2563eb" stroke-width="6"/>
+              <line x1="80" y1="78" x2="115" y2="95" stroke="#2563eb" stroke-width="6"/>
+              <line x1="70" y1="103" x2="55" y2="130" stroke="#1d4ed8" stroke-width="6"/>
+              <line x1="90" y1="103" x2="105" y2="130" stroke="#1d4ed8" stroke-width="6"/>
+              <line x1="105" y1="45" x2="175" y2="45" stroke="#111827" stroke-width="7"/>
+              <circle cx="182" cy="45" r="10" fill="#374151"/>
+              <circle cx="170" cy="45" r="7" fill="#6b7280"/>
+            </svg>
+          </div>
+        </article>
+      `;
+    }
+
+    document.getElementById('generate').addEventListener('click', render);
+    render();
+  </script>
+</body>
+</html>
